@@ -1,0 +1,4 @@
+from app.vectorstore.qdrant_collections import create_collection_if_not_exists
+
+create_collection_if_not_exists("merchant_001")
+create_collection_if_not_exists("merchant_002")
