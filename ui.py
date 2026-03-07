@@ -1,7 +1,11 @@
 import streamlit as st
 import requests
 from app.vectorstore.qdrant_connection import get_qdrant_client
+import pandas as pd
+import fitz
+from io import BytesIO
 
+# -------------------------pdf list loading--------------------------------
 
 client = get_qdrant_client()
 def get_tenant_pdf_list(tenant_id: str):
@@ -20,7 +24,11 @@ def get_tenant_pdf_list(tenant_id: str):
 
     return pdf_list
 
+#----------------------------------------------------------------------------------
+
 API_URL = "http://127.0.0.1:8000/query"
+
+new_API_URL = "http://127.0.0.1:8000"
 
 st.title("Compliance AI Dashboard")
 
@@ -48,6 +56,8 @@ st.divider()
 # Main Query Section
 st.subheader("Ask Compliance Question")
 
+
+#-------------------------------------query anmswering------------------------------------
 query = st.text_input("Enter your question")
 if st.button("Submit Query"):
     st.write("Button clicked")  # Debug
@@ -71,3 +81,68 @@ if st.button("Submit Query"):
         st.write("Confidence:", data.get("confidence"))
     else:
         st.error("API failed")
+
+#------------------------------------EXCEL or PDF query answering----------------------------------
+uploaded_file = st.file_uploader(
+    "Upload Excel or PDF with Questions",
+    type=["xlsx", "xls", "pdf" , "docs"]
+)
+
+def extract_questions_from_excel(file):
+    df = pd.read_excel(file)
+    return df.iloc[:,0].dropna().to_list()
+
+
+
+if uploaded_file is not None:
+
+    if st.button("Process File"):
+        with st.spinner("Processing Questions..."):
+            if uploaded_file.name.endswith(("xlsx", "xls")):
+                questions = extract_questions_from_excel(uploaded_file)
+
+            results = []
+
+            for q in questions:
+                response = requests.post(
+                    API_URL,
+                    json={
+                        "tenant_id": tenant_id,
+                        "query": q
+                    }
+                )
+
+                if response.status_code == 200:
+                    data = response.json()
+                    results.append({
+                        "Question": q,
+                        "Answer": data.get("answer"),
+                        "Confidence": data.get("confidence")
+                    })
+                else:
+                    results.append({
+                        "Question": q,
+                        "Answer": "API Failed",
+                        "Confidence": 0.0
+                    })
+
+            df_results = pd.DataFrame(results)
+
+            st.subheader("Batch Results")
+            st.dataframe(df_results)
+
+            output = BytesIO()
+
+            with pd.ExcelWriter(output, engine="xlsxwriter") as writer:
+                df_results.to_excel(writer, index=False, sheet_name="Results")
+
+            excel_data = output.getvalue()
+
+            st.download_button(
+                label="Download Results (Excel)",
+                data=excel_data,
+                file_name="compliance_results.xlsx",
+                mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+            )
+            
+            
