@@ -1,42 +1,70 @@
 # 🛡️ Compliance AI Agent
 
-An enterprise-grade, multi-agent AI system for automated compliance document analysis using **Retrieval-Augmented Generation (RAG)** and **multi-tenant vector search**.
+An enterprise-grade **multi-tenant RAG (Retrieval-Augmented Generation) system** that enables organizations to upload compliance documents and query them using natural language — with answers grounded in the actual documents, not model memory.
 
 ---
 
 ## 🔍 What It Does
 
-Organizations deal with large volumes of compliance documents — policies, regulations, contracts. Manually reviewing them is slow and error-prone. This system automates that process by letting users query compliance documents in natural language and get grounded, accurate answers — with built-in guardrails to prevent hallucinations.
+Organizations maintain large volumes of compliance documents across multiple merchants:
+
+- Shareholder Registers, Bank Statements, Utility Bills
+- Tax Documents, Business Licenses, KYC Documents, Regulatory Forms
+
+Manually searching these is slow and error-prone. This system lets users **upload documents, ask questions in natural language, and receive accurate answers extracted directly from the uploaded files** — with a confidence score for every answer.
 
 ---
 
 ## ✨ Key Features
 
-- **Multi-Agent Orchestration** — Specialized agents handle document retrieval, policy analysis, and response generation independently
-- **RAG Pipeline** — Hierarchical PDF ingestion with chunking and semantic search for accurate, grounded answers
-- **Multi-Tenant Architecture** — Tenant-isolated vector collections in Qdrant; each organization's documents are fully separated
-- **Guardrails** — Output validation layer that enforces response boundaries and prevents hallucinated compliance advice
-- **Interactive UI** — Streamlit-based interface for uploading documents and querying the agent
-- **FastAPI Backend** — RESTful API for document ingestion and query routing
-- **Test Suite** — Modular tests covering guardrails, routing, search, ingestion, vector insertion, and full workflow
+- **Multi-Tenant Architecture** — Each merchant's documents are fully isolated in separate Qdrant collections; no cross-merchant data leakage
+- **Intelligent Document Router** — Before retrieval, the system determines which document is most relevant to the question (e.g. routes "Who owns the company?" → `shareholder_register.pdf`)
+- **Semantic Retrieval** — Finds the most relevant chunks using vector similarity search, not keyword matching
+- **Guardrails** — Validates whether retrieved content actually supports the question; returns `INFORMATION_NOT_FOUND` instead of hallucinating
+- **LangGraph Workflow** — Modular, node-based orchestration: Router → Retrieval → Guardrail → Answer Generation
+- **Structured JSON Responses** — Every answer includes a confidence score combining retrieval similarity and LLM confidence
+- **Batch Question Processing** — Upload an Excel or PDF with multiple questions; get all answers back as a downloadable Excel report
+- **Streamlit Dashboard** — Select merchant, browse documents, ask questions, or upload batch files
+- **FastAPI Backend** — Clean REST API for querying and tenant management
 
 ---
 
 ## 🏗️ Architecture
 
 ```
-User Query
+📥 INGESTION PIPELINE
+─────────────────────────────────────────────
+PDF Upload (per merchant)
     │
     ▼
-FastAPI Router
+PyMuPDF Parser → Text Extraction & Chunking
     │
-    ├──► Retrieval Agent ──► Qdrant Vector Search (tenant-isolated)
-    │                              │
-    ├──► Policy Analysis Agent ◄───┘
+    ▼
+Embedding Model → Semantic Vectors
     │
-    ├──► Response Generation (Gemini / OpenAI)
+    ▼
+Qdrant (merchant-isolated collection)
+    +
+Document Index (name, chunks, tenant metadata)
+
+
+🔍 RETRIEVAL PIPELINE
+─────────────────────────────────────────────
+User Question
     │
-    └──► Guardrail Layer ──► Final Response
+    ▼
+LangGraph Workflow
+    │
+    ├─► [Router Node]       — Selects most relevant document
+    │
+    ├─► [Retrieval Node]    — Vector search in merchant's Qdrant collection
+    │
+    ├─► [Guardrail Node]    — Validates retrieved content relevance
+    │                         returns INFORMATION_NOT_FOUND if unsupported
+    │
+    └─► [Answer Node]       — Gemini generates structured JSON response
+
+Output: { "answer": "Anna Schneider owns 60%.", "confidence": 0.91 }
 ```
 
 ---
@@ -45,13 +73,15 @@ FastAPI Router
 
 | Layer | Technology |
 |---|---|
-| LLM | Gemini API (`google-genai`) / OpenAI |
-| Agent Framework | LangGraph, LangChain |
-| Observability | LangSmith |
-| Vector DB | Qdrant (`qdrant-client 1.17`) |
-| PDF Processing | PyMuPDF (`fitz`) |
+| Workflow Orchestration | LangGraph |
+| LLM | Google Gemini |
+| AI Framework | LangChain |
+| Vector Database | Qdrant |
+| PDF Processing | PyMuPDF (fitz) |
 | Backend | FastAPI + Uvicorn |
 | Frontend | Streamlit |
+| Data Processing | Pandas, NumPy |
+| Excel Export | XlsxWriter / OpenPyXL |
 | Language | Python 3.10+ |
 
 ---
@@ -60,16 +90,16 @@ FastAPI Router
 
 ```
 compliance-ai-agent/
-├── app/                    # Core application logic
-│   ├── agents/             # Multi-agent definitions
-│   ├── ingestion/          # PDF ingestion & chunking pipeline
-│   ├── retrieval/          # Vector search & retrieval logic
-│   ├── guardrails/         # Output validation & safety layer
-│   └── api/                # FastAPI route handlers
+├── app/                        # Core application logic
+│   ├── ingestion/              # PDF parsing, chunking, embedding
+│   ├── retrieval/              # Vector search & document router
+│   ├── workflow/               # LangGraph nodes & pipeline
+│   ├── guardrails/             # Relevance validation layer
+│   └── api/                   # FastAPI route handlers
 ├── data/
 │   └── tenants/
-│       └── merchant_001/   # Sample tenant compliance documents
-├── tests/                  # Modular test suite
+│       └── merchant_001/       # Sample merchant compliance docs
+├── tests/
 │   ├── test_guardrail.py
 │   ├── test_router.py
 │   ├── test_search.py
@@ -78,7 +108,7 @@ compliance-ai-agent/
 │   ├── test_workflow.py
 │   ├── test_qdrant.py
 │   └── test_llm.py
-├── ui.py                   # Streamlit frontend
+├── ui.py                       # Streamlit dashboard
 ├── requirements.txt
 └── README.md
 ```
@@ -100,13 +130,12 @@ pip install -r requirements.txt
 
 ### 3. Set up environment variables
 
-Create a `.env` file in the root directory:
+Create a `.env` file in the root:
 ```env
 GEMINI_API_KEY=your_gemini_api_key
-OPENAI_API_KEY=your_openai_api_key        # optional fallback
 QDRANT_URL=http://localhost:6333
-QDRANT_API_KEY=your_qdrant_api_key        # if using Qdrant Cloud
-LANGSMITH_API_KEY=your_langsmith_api_key  # optional, for tracing
+QDRANT_API_KEY=your_qdrant_api_key     # if using Qdrant Cloud
+LANGSMITH_API_KEY=your_langsmith_key   # optional, for tracing
 LANGCHAIN_TRACING_V2=true
 ```
 
@@ -120,56 +149,89 @@ docker run -p 6333:6333 qdrant/qdrant
 uvicorn app.main:app --reload
 ```
 
-### 6. Launch the UI
+### 6. Launch the Streamlit UI
 ```bash
 streamlit run ui.py
 ```
 
 ---
 
-## 🧪 Running Tests
+## 📡 API Reference
 
-```bash
-# Run all tests
-pytest
+### Query a merchant's documents
+```http
+POST /query
+Content-Type: application/json
 
-# Run specific test modules
-pytest test_guardrail.py
-pytest test_workflow.py
+{
+  "tenant_id": "merchant_001",
+  "query": "Who owns the company?"
+}
+```
+```json
+{
+  "answer": "Anna Schneider owns 60%.",
+  "confidence": 0.91
+}
+```
+
+### List available merchants
+```http
+GET /tenants
 ```
 
 ---
 
-## 💡 How It Works
+## 🖥️ Streamlit Dashboard
 
-1. **Ingest** — Upload compliance PDFs via the UI or API. Documents are parsed, chunked hierarchically, embedded, and stored in a tenant-specific Qdrant collection.
-2. **Query** — User submits a natural language compliance question.
-3. **Retrieve** — The retrieval agent performs semantic search against the tenant's vector collection and returns the most relevant chunks.
-4. **Analyze** — The policy analysis agent reasons over retrieved context.
-5. **Generate** — The LLM (Gemini/OpenAI) generates a grounded response using only the retrieved context.
-6. **Guardrail** — The output passes through a validation layer to ensure it doesn't hallucinate or go out of scope before being returned to the user.
+- **Tenant Selection** — Choose which merchant to query
+- **Document Browser** — Lists all uploaded documents for the selected merchant
+- **Single Question Mode** — Ask a compliance question, get answer + confidence score
+- **Batch Mode** — Upload an Excel/PDF with multiple questions → system processes all → download results as Excel report
 
----
-
-## 🔐 Multi-Tenant Design
-
-Each tenant (organization) gets its own isolated Qdrant collection. This ensures:
-- No cross-tenant data leakage
-- Secure, per-organization document scoping
-- Scalable to multiple clients without code changes
+| Question | Answer | Confidence |
+|---|---|---|
+| Who owns the company? | Anna Schneider | 0.91 |
+| What is the billing period? | January 2026 | 0.88 |
 
 ---
 
-## 📌 Future Improvements
+## 🔐 Multi-Merchant Isolation
 
-- [ ] Add authentication & role-based access control
-- [ ] Support for more document types (DOCX, XLSX)
-- [ ] Containerize full stack with Docker Compose
-- [ ] Add CI/CD pipeline with GitHub Actions
+Each merchant gets completely separate Qdrant collections:
+
+```
+merchant_001_docs        merchant_002_docs
+merchant_001_doc_index   merchant_002_doc_index
+```
+
+No merchant can access another's documents.
+
+---
+
+## ⚠️ Current Limitations
+
+- Gemini free-tier quota can limit batch processing speed
+- Batch processing sends one API request per question (sequential, not async)
+- No user authentication / authorization yet
+- Retrieval returns a limited number of chunks which may miss context for complex questions
+
+---
+
+## 🔮 Future Improvements
+
+- [ ] User authentication (JWT / OAuth)
+- [ ] Async batch processing endpoint (`/batch_query`)
+- [ ] Response caching
+- [ ] Source citations in answers
+- [ ] Document upload through the UI
+- [ ] Dashboard analytics (queries, confidence trends)
+- [ ] Docker Compose for full-stack deployment
+- [ ] Audit logging
 
 ---
 
 ## 👨‍💻 Author
 
-**Anurag Prajapati**
+**Anurag Prajapati**  
 [LinkedIn](http://www.linkedin.com/in/anurag-prajapati-228b21292) • [GitHub](https://github.com/Anurag-Prajapati12)
