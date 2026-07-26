@@ -1,4 +1,3 @@
-
 # 🛡️ Compliance AI Agent
 
 <p align="center">
@@ -258,7 +257,6 @@ Features include:
 ✔ 90% Answer Accuracy
 
 ✔ 90% Source Attribution Accuracy
-
 
 # 🏗️ System Architecture
 
@@ -576,8 +574,6 @@ The architecture was designed around the following principles:
 - **Maintainability** – LangGraph organizes workflow into reusable nodes.
 - **Explainability** – Responses include confidence scores and source attribution.
 - **Reliability** – Guardrails reduce hallucinations by validating retrieved context before answer generation.
-
-
 
 # 🚀 Getting Started
 
@@ -983,7 +979,6 @@ Screenshots/
 
 These screenshots provide a visual overview of the system and improve project documentation.
 
-
 # 📊 Benchmark Evaluation
 
 To objectively evaluate the performance of the Compliance AI Agent, a benchmark dataset consisting of **60 manually created compliance-related questions** was developed. These questions span multiple merchants and document types to simulate realistic enterprise compliance scenarios.
@@ -1123,6 +1118,25 @@ The current implementation has several known limitations:
 - Hybrid retrieval and re-ranking are not yet implemented.
 
 ---
+
+
+# 📂 Sample Dataset
+
+This repository includes a sample compliance dataset containing **30 PDF documents** across multiple fictional merchants.
+
+The dataset includes representative compliance documents such as:
+
+- Shareholder Registers
+- Utility Bills
+- Bank Statements
+- Business Registration Certificates
+- Insurance Policies
+- Tax Documents
+
+These documents are used to demonstrate document ingestion, semantic retrieval, benchmarking, and evaluation of the Compliance AI Agent.
+
+The dataset is intended solely for educational and demonstration purposes.
+
 
 # 🚀 Future Improvements
 
