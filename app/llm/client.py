@@ -1,6 +1,7 @@
 import os
 import json
 import re
+from urllib import response
 from langchain_google_genai import GoogleGenerativeAIEmbeddings, ChatGoogleGenerativeAI
 from dotenv import load_dotenv
 from app.agent.schemas import ComplianceAnswer
@@ -17,14 +18,25 @@ def get_embedding(text: str):
 
 # 🔹 Chat Model (for answering)
 chat_model = ChatGoogleGenerativeAI(
-    model="gemini-2.5-flash",
+    model="gemini-3.5-flash-lite",
     temperature=0.0,
     google_api_key=os.getenv("GOOGLE_API_KEY"),
 )
 
 def generate_answer(prompt: str):
     response = chat_model.invoke(prompt)
-    text = response.content.strip()
+    content=response.content
+
+    if isinstance(content,str):
+        text = content.strip()
+    elif isinstance(content,list):
+        text = "".join(
+            part["text"]
+            for part in content
+            if isinstance(part, dict) and "text" in part
+        ).strip()
+    else:
+        text = str(content).strip()
 
     print("RAW LLM OUTPUT:")
     print(response.content)

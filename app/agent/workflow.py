@@ -26,13 +26,14 @@ def retrieval_node(state: AgentState):
         state["document_id"]
     )
     state["retrieved_chunks"] = results
+    state["retrieval_score"] = results[0].score if results else 0.0
 
     print(f"[RETRIEVAL] Chunks: {len(results)}")
 
     for r in results:
         print("SCORE:", r.score)
         print("CONTENT:", r.payload["content"])
-        print("-----")
+        print("-----------")
 
     return state
 

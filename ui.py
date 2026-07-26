@@ -4,6 +4,7 @@ from app.vectorstore.qdrant_connection import get_qdrant_client
 import pandas as pd
 import fitz
 from io import BytesIO
+from app.ingestion.pipeline import ingest_pdf
 
 # -------------------------pdf list loading--------------------------------
 
@@ -44,12 +45,13 @@ tenant_id = st.sidebar.selectbox(
     tenant_list
 )
 
-st.sidebar.header("Documents")
+st.sidebar.header("Documents Stored")
 
 tenant_pdf_list=get_tenant_pdf_list(tenant_id)
 
 documents = ["shareholder_register.pdf"]  # Later fetch via API
 selected_doc = st.sidebar.selectbox("Saved Documents", tenant_pdf_list)
+
 
 st.divider()
 
@@ -88,9 +90,9 @@ uploaded_file = st.file_uploader(
     type=["xlsx", "xls", "pdf" , "docs"]
 )
 
-def extract_questions_from_excel(file):
+def extract_tenants_and_questions_from_excel(file):
     df = pd.read_excel(file)
-    return df.iloc[:,0].dropna().to_list()
+    return df.iloc[:,1].dropna().to_list(), df.iloc[:,2].dropna().to_list()
 
 
 
@@ -99,15 +101,15 @@ if uploaded_file is not None:
     if st.button("Process File"):
         with st.spinner("Processing Questions..."):
             if uploaded_file.name.endswith(("xlsx", "xls")):
-                questions = extract_questions_from_excel(uploaded_file)
+                tenants, questions = extract_tenants_and_questions_from_excel(uploaded_file)
 
             results = []
 
-            for q in questions:
+            for t,q in zip(tenants, questions):
                 response = requests.post(
                     API_URL,
                     json={
-                        "tenant_id": tenant_id,
+                        "tenant_id": t,
                         "query": q
                     }
                 )
@@ -115,18 +117,27 @@ if uploaded_file is not None:
                 if response.status_code == 200:
                     data = response.json()
                     results.append({
+                        "Tenant ID": t,
                         "Question": q,
                         "Answer": data.get("answer"),
-                        "Confidence": data.get("confidence")
+                        "Source_File": data.get("source"),
+                        "Confidence": data.get("confidence"),
+                        "response_time": data.get("response_time"),
+                        "retrieval_score": data.get("retrieval_score")
                     })
                 else:
                     results.append({
+                        "Tenant ID": t,
                         "Question": q,
                         "Answer": "API Failed",
-                        "Confidence": 0.0
+                        "Source_File": None,
+                        "Confidence": 0.0,
+                        "response_time": 0.0,
+                        "retrieval_score": 0.0
                     })
 
             df_results = pd.DataFrame(results)
+            print(df_results)
 
             st.subheader("Batch Results")
             st.dataframe(df_results)
@@ -143,6 +154,4 @@ if uploaded_file is not None:
                 data=excel_data,
                 file_name="compliance_results.xlsx",
                 mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
-            )
-            
-            
+            )     
